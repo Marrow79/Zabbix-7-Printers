@@ -1,0 +1,333 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 0fd25caafb32485d967f7147d28991f2
+    name: Templates/Network devices
+  templates:
+  - uuid: 44a8525d53d24218b0c11a9522cefb89
+    template: HP Color LaserJet MFP M479fdw SNMP
+    name: HP Colour LaserJet Pro MFP M479fdw by SNMP
+    description: 'Designed for Zabbix 7.0.30 (export version 7.0). Standalone template; no linked templates required.
+
+      SETUP: Enable SNMP read access on the printer. Add a host SNMP interface on UDP 161, select SNMPv2 or SNMPv3
+      and enter matching credentials. For v2, use {$SNMP_COMMUNITY} in the interface community field and override
+      its value on the host. ICMP requires fping on the Zabbix server/proxy.
+
+      Discovers consumable supplies, printer status and marker counters using standard Printer-MIB and HOST-RESOURCES-MIB.
+      Does not assume fixed cartridge indexes or colour order. Supply discovery includes consumed supplies with
+      a positive reported capacity. Negative/unknown levels are discarded, not treated as empty. Percentages depend
+      on capacity reported during hourly discovery. Waste receptacles are excluded. Firmware may omit some standard
+      objects.
+
+      Counter discovery includes impressions (unit 7) and sheets (unit 8); neither is a dedicated colour/mono breakdown.
+      Units are shown in the counter item. Printer operational status is separate from device warning/down status.
+
+      Defaults: low 20%, critical 10%. Configure Zabbix actions separately for email notifications. First discovery
+      runs after linking; allow several polling cycles for data.
+
+      Validated locally for YAML structure and references; not live-tested against a physical M479fdw or an installed
+      Zabbix server.
+
+      References: https://www.rfc-editor.org/rfc/rfc3805 ; https://www.rfc-editor.org/rfc/rfc2790 ; https://www.zabbix.com/documentation/7.0/en/manual/xml_export_import/templates'
+    groups:
+    - name: Templates/Network devices
+    items:
+    - uuid: 845ab3e93127496c9f2bad26e7be41b5
+      name: ICMP ping
+      type: SIMPLE
+      key: icmpping
+      delay: 1m
+      history: 30d
+      value_type: UNSIGNED
+      tags:
+      - tag: component
+        value: availability
+      trends: 365d
+      triggers:
+      - uuid: c041ba6f270845e4b2ad04d0d7f461b8
+        name: Printer unreachable by ICMP
+        expression: max(/HP Color LaserJet MFP M479fdw SNMP/icmpping,#3)=0
+        priority: HIGH
+    - uuid: 8de86e7a0f3c4e4f981d268859ceb321
+      name: ICMP response time
+      type: SIMPLE
+      key: icmppingsec
+      delay: 1m
+      history: 30d
+      value_type: FLOAT
+      tags:
+      - tag: component
+        value: availability
+      trends: 365d
+      units: s
+    - uuid: d5a3f527d790496686a355a8dcd80c02
+      name: SNMP uptime
+      type: SNMP_AGENT
+      key: system.uptime
+      delay: 1m
+      history: 30d
+      value_type: UNSIGNED
+      tags:
+      - tag: component
+        value: system
+      snmp_oid: 1.3.6.1.2.1.1.3.0
+      trends: 365d
+      units: uptime
+      preprocessing:
+      - type: MULTIPLIER
+        parameters:
+        - '0.01'
+      triggers:
+      - uuid: b90a9f5496a4485892e781f7139f0624
+        name: No SNMP data for 10 minutes
+        expression: nodata(/HP Color LaserJet MFP M479fdw SNMP/system.uptime,10m)=1
+        priority: WARNING
+    - uuid: 46d2f3d7fa24479dbdea6abf51b6680c
+      name: System description
+      type: SNMP_AGENT
+      key: system.descr
+      delay: 1h
+      history: 30d
+      value_type: CHAR
+      tags:
+      - tag: component
+        value: system
+      snmp_oid: 1.3.6.1.2.1.1.1.0
+      trends: '0'
+    - uuid: 068a2ad8e08a416e8e0fb37f56c90190
+      name: System name
+      type: SNMP_AGENT
+      key: system.name
+      delay: 1h
+      history: 30d
+      value_type: CHAR
+      tags:
+      - tag: component
+        value: system
+      snmp_oid: 1.3.6.1.2.1.1.5.0
+      trends: '0'
+    - uuid: 5c478a11dd7641238f19d54d2acc39e5
+      name: System location
+      type: SNMP_AGENT
+      key: system.location
+      delay: 1h
+      history: 30d
+      value_type: CHAR
+      tags:
+      - tag: component
+        value: system
+      snmp_oid: 1.3.6.1.2.1.1.6.0
+      trends: '0'
+    discovery_rules:
+    - uuid: 21c5b4723d574e318de47d59b836da08
+      name: Consumable supply discovery
+      type: SNMP_AGENT
+      snmp_oid: discovery[{#SUPPLY},1.3.6.1.2.1.43.11.1.1.6,{#CLASS},1.3.6.1.2.1.43.11.1.1.4,{#CAPACITY},1.3.6.1.2.1.43.11.1.1.8]
+      key: hp.supplies.discovery
+      delay: 1h
+      lifetime: 7d
+      item_prototypes:
+      - uuid: c06bd82c12674404bc0d76a5cfbacfd7
+        name: 'Supply {#SUPPLY} [{#SNMPINDEX}]: raw level'
+        type: SNMP_AGENT
+        key: hp.supply.level[{#SNMPINDEX}]
+        delay: 5m
+        history: 30d
+        value_type: FLOAT
+        tags:
+        - tag: component
+          value: consumables
+        snmp_oid: 1.3.6.1.2.1.43.11.1.1.9.{#SNMPINDEX}
+        trends: 365d
+        description: Printer-MIB native units. Negative values denote unknown or unavailable, not empty.
+      - uuid: ac895307972c4faea79e25fd0aaa83d2
+        name: 'Supply {#SUPPLY} [{#SNMPINDEX}]: remaining'
+        type: DEPENDENT
+        key: hp.supply.percent[{#SNMPINDEX}]
+        delay: '0'
+        history: 30d
+        value_type: FLOAT
+        tags:
+        - tag: component
+          value: consumables
+        trends: 365d
+        units: '%'
+        master_item:
+          key: hp.supply.level[{#SNMPINDEX}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - var n=Number(value), cap=Number("{#CAPACITY}"); if (!isFinite(n) || n<0 || !isFinite(cap) || cap<=0
+            || n>cap) { return null; } return 100*n/cap;
+      filter:
+        evaltype: AND
+        conditions:
+        - macro: '{#CLASS}'
+          value: ^3$
+          formulaid: A
+        - macro: '{#CAPACITY}'
+          value: ^[1-9][0-9]*$
+          formulaid: B
+      trigger_prototypes:
+      - uuid: 5038ae1f12cf4bbc8e3f5fe9a0493655
+        name: 'Supply {#SUPPLY} [{#SNMPINDEX}]: critically low'
+        expression: last(/HP Color LaserJet MFP M479fdw SNMP/hp.supply.percent[{#SNMPINDEX}])<={$SUPPLY.CRIT} and
+          nodata(/HP Color LaserJet MFP M479fdw SNMP/hp.supply.percent[{#SNMPINDEX}],30m)=0
+        priority: HIGH
+      - uuid: c48779fb231e4e1fa7f84ab36482e612
+        name: 'Supply {#SUPPLY} [{#SNMPINDEX}]: low'
+        expression: last(/HP Color LaserJet MFP M479fdw SNMP/hp.supply.percent[{#SNMPINDEX}])<={$SUPPLY.LOW} and
+          last(/HP Color LaserJet MFP M479fdw SNMP/hp.supply.percent[{#SNMPINDEX}])>{$SUPPLY.CRIT} and nodata(/HP
+          Color LaserJet MFP M479fdw SNMP/hp.supply.percent[{#SNMPINDEX}],30m)=0
+        priority: WARNING
+      graph_prototypes:
+      - uuid: 5eecd42277794e86a68cbc8e883eaf83
+        name: 'Supply {#SUPPLY} [{#SNMPINDEX}]: remaining percentage'
+        width: '900'
+        height: '200'
+        yaxismin: '0'
+        yaxismax: '100'
+        graph_items:
+        - color: 199C0D
+          item:
+            host: HP Color LaserJet MFP M479fdw SNMP
+            key: hp.supply.percent[{#SNMPINDEX}]
+        ymin_type_1: FIXED
+        ymax_type_1: FIXED
+    - uuid: 1bc2d0dbb04442c189aaaeb2522da7e6
+      name: Printer device discovery
+      type: SNMP_AGENT
+      snmp_oid: discovery[{#PRINTERSTATUS},1.3.6.1.2.1.25.3.5.1.1]
+      key: hp.printer.discovery
+      delay: 1h
+      lifetime: 7d
+      item_prototypes:
+      - uuid: 0debfccdb8cb4cc884a23ceac112d284
+        name: Operational status [{#SNMPINDEX}]
+        type: SNMP_AGENT
+        key: hp.printer.status[{#SNMPINDEX}]
+        delay: 1m
+        history: 30d
+        value_type: UNSIGNED
+        tags:
+        - tag: component
+          value: status
+        snmp_oid: 1.3.6.1.2.1.25.3.5.1.1.{#SNMPINDEX}
+        trends: 365d
+        valuemap:
+          name: Printer operational status
+      - uuid: 7caa7771eb7c4cd78e22b552c6200077
+        name: Device status [{#SNMPINDEX}]
+        type: SNMP_AGENT
+        key: hp.device.status[{#SNMPINDEX}]
+        delay: 1m
+        history: 30d
+        value_type: UNSIGNED
+        tags:
+        - tag: component
+          value: status
+        snmp_oid: 1.3.6.1.2.1.25.3.2.1.5.{#SNMPINDEX}
+        trends: 365d
+        valuemap:
+          name: Device status
+      - uuid: d5220056118947138a52cdb1bc1b7b77
+        name: Printer serial number [{#SNMPINDEX}]
+        type: SNMP_AGENT
+        key: hp.serial[{#SNMPINDEX}]
+        delay: 1d
+        history: 30d
+        value_type: CHAR
+        tags:
+        - tag: component
+          value: system
+        snmp_oid: 1.3.6.1.2.1.43.5.1.1.17.{#SNMPINDEX}
+        trends: '0'
+      trigger_prototypes:
+      - uuid: 1e3eb7e604004140926a3ec4cb0e237e
+        name: Printer device [{#SNMPINDEX}] reports a warning
+        expression: min(/HP Color LaserJet MFP M479fdw SNMP/hp.device.status[{#SNMPINDEX}],#3)=3 and max(/HP Color
+          LaserJet MFP M479fdw SNMP/hp.device.status[{#SNMPINDEX}],#3)=3
+        priority: WARNING
+      - uuid: 7ff7cbb7d8644eb3a06465771594f21f
+        name: Printer device [{#SNMPINDEX}] is down
+        expression: min(/HP Color LaserJet MFP M479fdw SNMP/hp.device.status[{#SNMPINDEX}],#3)=5
+        priority: HIGH
+    - uuid: 4efd61276fbb49fb96a8d523e985ac90
+      name: Page counter discovery
+      type: SNMP_AGENT
+      snmp_oid: discovery[{#COUNTERUNIT},1.3.6.1.2.1.43.10.2.1.3]
+      key: hp.marker.discovery
+      delay: 1h
+      lifetime: 7d
+      item_prototypes:
+      - uuid: b0de0a36414e4a209c5d30d2b478a01c
+        name: 'Lifetime counter [{#SNMPINDEX}] (unit {#COUNTERUNIT}: 7 impressions, 8 sheets)'
+        type: SNMP_AGENT
+        key: hp.marker.total[{#SNMPINDEX}]
+        delay: 5m
+        history: 30d
+        value_type: UNSIGNED
+        tags:
+        - tag: component
+          value: usage
+        snmp_oid: 1.3.6.1.2.1.43.10.2.1.4.{#SNMPINDEX}
+        trends: 365d
+      filter:
+        conditions:
+        - macro: '{#COUNTERUNIT}'
+          value: ^(7|8)$
+          formulaid: A
+      graph_prototypes:
+      - uuid: 45a4582e25c04943b339a7b486d5e389
+        name: Lifetime printed count [{#SNMPINDEX}]
+        width: '900'
+        height: '200'
+        yaxismin: '0'
+        yaxismax: '100'
+        graph_items:
+        - color: 199C0D
+          item:
+            host: HP Color LaserJet MFP M479fdw SNMP
+            key: hp.marker.total[{#SNMPINDEX}]
+    tags:
+    - tag: class
+      value: printer
+    - tag: vendor
+      value: HP
+    - tag: model
+      value: M479fdw
+    macros:
+    - macro: '{$SNMP_COMMUNITY}'
+      value: public
+      description: Override on host; reference in SNMP interface settings.
+    - macro: '{$SUPPLY.LOW}'
+      value: '20'
+    - macro: '{$SUPPLY.CRIT}'
+      value: '10'
+    valuemaps:
+    - uuid: da7e951f856948afa332285230adf33d
+      name: Printer operational status
+      mappings:
+      - value: '1'
+        newvalue: Other
+      - value: '2'
+        newvalue: Unknown
+      - value: '3'
+        newvalue: Idle
+      - value: '4'
+        newvalue: Printing
+      - value: '5'
+        newvalue: Warmup
+    - uuid: 4ed11e2ed9cc406f9a53cc37815d2f86
+      name: Device status
+      mappings:
+      - value: '1'
+        newvalue: Unknown
+      - value: '2'
+        newvalue: Running
+      - value: '3'
+        newvalue: Warning
+      - value: '4'
+        newvalue: Testing
+      - value: '5'
+        newvalue: Down
