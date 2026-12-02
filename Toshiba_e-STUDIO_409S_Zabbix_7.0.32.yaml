@@ -1,0 +1,168 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 36bff6c29af64692839d077febfc7079
+    name: Templates/Network devices
+  templates:
+  - uuid: 4fbae93c1a01480ea9d39dadf7b14e83
+    template: Toshiba e-STUDIO 409S by SNMP
+    name: Toshiba e-STUDIO 409S by SNMP
+    description: Read-only SNMP monitoring for the Toshiba e-STUDIO409S. Discovers consumables, print counters and printer status from standard MIB tables.
+      Supply discovery refreshes capacity hourly.
+    groups:
+    - name: Templates/Network devices
+    items:
+    - uuid: 729c753f002049b8bbccedcea6823922
+      name: SNMP agent uptime
+      type: SNMP_AGENT
+      snmp_oid: 1.3.6.1.2.1.1.3.0
+      key: toshiba.snmp.uptime
+      delay: 1m
+      units: uptime
+      preprocessing:
+      - type: MULTIPLIER
+        parameters:
+        - '0.01'
+      triggers:
+      - uuid: 1fe4765d729e4fd5a55341c257e8cb45
+        name: Printer has not responded to SNMP for 10 minutes
+        expression: nodata(/Toshiba e-STUDIO 409S by SNMP/toshiba.snmp.uptime,10m)=1
+        priority: HIGH
+    - uuid: 50c090c064254786a12f33dea4a2f4ca
+      name: System name
+      type: SNMP_AGENT
+      snmp_oid: 1.3.6.1.2.1.1.5.0
+      key: toshiba.sys.name
+      delay: 1h
+      value_type: CHAR
+      trends: '0'
+    - uuid: 2646a270b70d48f4980261b6c27e32c5
+      name: System description
+      type: SNMP_AGENT
+      snmp_oid: 1.3.6.1.2.1.1.1.0
+      key: toshiba.sys.description
+      delay: 1h
+      value_type: CHAR
+      trends: '0'
+    discovery_rules:
+    - uuid: f614114d44234c56ab90b74966f8e260
+      name: Consumable discovery
+      type: SNMP_AGENT
+      snmp_oid: discovery[{#SUPPLY},1.3.6.1.2.1.43.11.1.1.6,{#CLASS},1.3.6.1.2.1.43.11.1.1.4,{#UNIT},1.3.6.1.2.1.43.11.1.1.7,{#CAPACITY},1.3.6.1.2.1.43.11.1.1.8]
+      key: toshiba.supply.discovery
+      delay: 1h
+      filter:
+        evaltype: AND
+        conditions:
+        - macro: '{#CLASS}'
+          value: ^3$
+          formulaid: A
+        - macro: '{#CAPACITY}'
+          value: ^-?[0-9]+$
+          formulaid: B
+        - macro: '{#UNIT}'
+          value: ^[0-9]+$
+          formulaid: C
+      item_prototypes:
+      - uuid: e2db335cce7d430f96dc10b1fc887f6c
+        name: '{#SUPPLY}: Remaining'
+        type: SNMP_AGENT
+        snmp_oid: 1.3.6.1.2.1.43.11.1.1.9.{#SNMPINDEX}
+        key: toshiba.supply.remaining[{#SNMPINDEX}]
+        delay: 5m
+        value_type: FLOAT
+        units: '%'
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - "var level = Number(value);\nvar capacity = Number('{#CAPACITY}');\nvar divisor = Number('{#UNIT}') === 19 ? 100 : capacity;\nif (!isFinite(level)\
+            \ || level < 0 || divisor <= 0 || level > divisor) {\n    throw 'Supply percentage unavailable';\n}\nreturn 100 * level / divisor;"
+          error_handler: DISCARD_VALUE
+      trigger_prototypes:
+      - uuid: 5d8c6524a8b542bb9a930a6f31f3fb8b
+        name: '{#SUPPLY}: Supply low'
+        expression: last(/Toshiba e-STUDIO 409S by SNMP/toshiba.supply.remaining[{#SNMPINDEX}])<={$SUPPLY.LOW} and last(/Toshiba e-STUDIO 409S by SNMP/toshiba.supply.remaining[{#SNMPINDEX}])>{$SUPPLY.CRIT}
+          and nodata(/Toshiba e-STUDIO 409S by SNMP/toshiba.supply.remaining[{#SNMPINDEX}],30m)=0
+        priority: WARNING
+      - uuid: 2c47af18cdf949cbb4afa313d52d310a
+        name: '{#SUPPLY}: Supply critically low'
+        expression: last(/Toshiba e-STUDIO 409S by SNMP/toshiba.supply.remaining[{#SNMPINDEX}])<={$SUPPLY.CRIT} and nodata(/Toshiba e-STUDIO 409S by SNMP/toshiba.supply.remaining[{#SNMPINDEX}],30m)=0
+        priority: HIGH
+      graph_prototypes:
+      - uuid: d961927837bf4d5ebcfc6819792dab63
+        name: 'Supply remaining: {#SUPPLY} [{#SNMPINDEX}]'
+        width: '900'
+        height: '200'
+        graph_items:
+        - color: 1976D2
+          item:
+            host: Toshiba e-STUDIO 409S by SNMP
+            key: toshiba.supply.remaining[{#SNMPINDEX}]
+        ymin_type_1: FIXED
+        ymax_type_1: FIXED
+        yaxismin: '0'
+        yaxismax: '100'
+    - uuid: d3de082b701a4e29892f0ea3664541a2
+      name: Print counter discovery
+      type: SNMP_AGENT
+      snmp_oid: discovery[{#COUNTERUNIT},1.3.6.1.2.1.43.10.2.1.3]
+      key: toshiba.marker.discovery
+      delay: 1h
+      filter:
+        evaltype: AND
+        conditions:
+        - macro: '{#COUNTERUNIT}'
+          value: ^(7|8)$
+          formulaid: A
+      item_prototypes:
+      - uuid: 8aebb86a9ace4277840e7ac49287876d
+        name: Lifetime print counter [{#SNMPINDEX}]
+        type: SNMP_AGENT
+        snmp_oid: 1.3.6.1.2.1.43.10.2.1.4.{#SNMPINDEX}
+        key: toshiba.marker.life[{#SNMPINDEX}]
+        delay: 5m
+        description: 'Printer-MIB lifetime counter. Unit code {#COUNTERUNIT}: 7 = impressions, 8 = sheets.'
+      graph_prototypes:
+      - uuid: ecfb874b18a546219f00e3aa92eab953
+        name: Lifetime print counter [{#SNMPINDEX}]
+        width: '900'
+        height: '200'
+        graph_items:
+        - color: 1976D2
+          item:
+            host: Toshiba e-STUDIO 409S by SNMP
+            key: toshiba.marker.life[{#SNMPINDEX}]
+    - uuid: a9a42d6dce534b05bf77cb9eb8c45b58
+      name: Printer status discovery
+      type: SNMP_AGENT
+      snmp_oid: discovery[{#STATUS},1.3.6.1.2.1.25.3.5.1.1]
+      key: toshiba.status.discovery
+      delay: 1h
+      item_prototypes:
+      - uuid: 652037b03a09403ea19aeec9668b9dae
+        name: Printer status [{#SNMPINDEX}]
+        type: SNMP_AGENT
+        snmp_oid: 1.3.6.1.2.1.25.3.5.1.1.{#SNMPINDEX}
+        key: toshiba.printer.status[{#SNMPINDEX}]
+        delay: 1m
+        valuemap:
+          name: Printer status
+    macros:
+    - macro: '{$SUPPLY.LOW}'
+      value: '20'
+    - macro: '{$SUPPLY.CRIT}'
+      value: '10'
+    valuemaps:
+    - uuid: befd0940ef8d45c2ba27071f97ad9f55
+      name: Printer status
+      mappings:
+      - value: '1'
+        newvalue: Other
+      - value: '2'
+        newvalue: Unknown
+      - value: '3'
+        newvalue: Idle
+      - value: '4'
+        newvalue: Printing
+      - value: '5'
+        newvalue: Warmup
