@@ -1,0 +1,475 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+  - uuid: 0af0bd1c2e5b42ef9324e52eaa8dc8d6
+    name: Templates/Network devices
+  templates:
+  - uuid: ff2bd3ea78934cb0b33afa43abcc95c7
+    template: Toshiba e-STUDIO 6527AC SNMP
+    name: Toshiba e-STUDIO 6527AC SNMP
+    description: 'Toshiba e-STUDIO 6527AC - standard SNMP monitoring for Zabbix 7.0.32.
+
+      Uses Zabbix 7.0 export format and UUIDv4 identifiers. No external scripts or linked templates.
+
+      SETUP: Enable read-only SNMP on the printer. Add an SNMP interface (UDP 161) to the Zabbix host and configure
+      SNMPv2 community or SNMPv3 credentials on that interface. Link this template. ICMP requires Zabbix fping support.
+
+      Discovery: supplies, printer status, marker counters, and Ethernet interfaces. First discovery runs after
+      linking; refresh interval is 1 hour.
+
+      Supply names and indexes are discovered, not assigned by colour. Available percentage is level / discovered
+      maximum capacity * 100. For a waste receptacle this represents remaining free space, not fullness. Negative
+      special values and invalid percentages are discarded; raw values are retained. Percentages require a positive
+      maximum capacity. Capacity changes are picked up at the next discovery.
+
+      Counter units are discovered: only markers reporting impressions(7) or sheets(8) are included. These are device-reported
+      marker totals, not guaranteed billing counters. No unverified proprietary colour, mono, copy or scan counters
+      are included.
+
+      Supply graphs and counter/interface graphs appear after discovery. Supply warning and high thresholds default
+      to 20% and 10% and are configurable using macros.
+
+      Uses standard Printer-MIB (RFC 3805), HOST-RESOURCES-MIB and IF-MIB. Actual OID availability varies with firmware.
+      Generated and structurally checked; not tested against a live 6527AC or a Zabbix server.
+
+      References: https://www.rfc-editor.org/rfc/rfc3805 ; https://www.zabbix.com/documentation/7.0/en/manual/xml_export_import/templates'
+    groups:
+    - name: Templates/Network devices
+    items:
+    - uuid: 655bca2d786347bda2fa056ab3b68cc3
+      name: System description
+      type: SNMP_AGENT
+      key: system.descr
+      delay: 1h
+      history: 30d
+      trends: '0'
+      value_type: CHAR
+      tags:
+      - tag: component
+        value: system
+      snmp_oid: 1.3.6.1.2.1.1.1.0
+    - uuid: 55ba39c7ddfb49068e008b7cbb8be17b
+      name: System name
+      type: SNMP_AGENT
+      key: system.name
+      delay: 1h
+      history: 30d
+      trends: '0'
+      value_type: CHAR
+      tags:
+      - tag: component
+        value: system
+      snmp_oid: 1.3.6.1.2.1.1.5.0
+    - uuid: 4591250c70cf4d99b487707c3217682f
+      name: System location
+      type: SNMP_AGENT
+      key: system.location
+      delay: 1h
+      history: 30d
+      trends: '0'
+      value_type: CHAR
+      tags:
+      - tag: component
+        value: system
+      snmp_oid: 1.3.6.1.2.1.1.6.0
+    - uuid: 36923ffd58a84295a7acf9cedc5324a0
+      name: System contact
+      type: SNMP_AGENT
+      key: system.contact
+      delay: 1h
+      history: 30d
+      trends: '0'
+      value_type: CHAR
+      tags:
+      - tag: component
+        value: system
+      snmp_oid: 1.3.6.1.2.1.1.4.0
+    - uuid: b94f1da19c5f4786a48f3f386011bbf6
+      name: SNMP uptime
+      type: SNMP_AGENT
+      key: system.uptime
+      delay: 1m
+      history: 30d
+      trends: 365d
+      value_type: UNSIGNED
+      tags:
+      - tag: component
+        value: system
+      snmp_oid: 1.3.6.1.2.1.1.3.0
+      units: uptime
+      preprocessing:
+      - type: MULTIPLIER
+        parameters:
+        - '0.01'
+      triggers:
+      - uuid: ac932fd6506c494cb710a0e2c4f6c562
+        name: No SNMP uptime data for 10 minutes
+        expression: nodata(/Toshiba e-STUDIO 6527AC SNMP/system.uptime,10m)=1
+        priority: AVERAGE
+        description: Check printer power, routing, UDP 161 and SNMP credentials. Sleep behaviour may also affect
+          reachability.
+    - uuid: d4e32b8351694e5dbce4c671072616e2
+      name: ICMP availability
+      type: SIMPLE
+      key: icmpping
+      delay: 1m
+      history: 30d
+      trends: 365d
+      value_type: UNSIGNED
+      tags:
+      - tag: component
+        value: availability
+      valuemap:
+        name: Availability
+      triggers:
+      - uuid: eda451dbe427477b93220b680e6000ab
+        name: Printer unreachable by ICMP for 5 minutes
+        expression: max(/Toshiba e-STUDIO 6527AC SNMP/icmpping,5m)=0
+        priority: HIGH
+    discovery_rules:
+    - uuid: bbdfbae8aca244c196f473f430b6f085
+      name: Supply discovery
+      type: SNMP_AGENT
+      snmp_oid: discovery[{#SUPPLY.NAME},1.3.6.1.2.1.43.11.1.1.6,{#SUPPLY.MAX},1.3.6.1.2.1.43.11.1.1.8,{#SUPPLY.CLASS},1.3.6.1.2.1.43.11.1.1.4]
+      key: printer.supplies.discovery
+      delay: 1h
+      lifetime: 7d
+      item_prototypes:
+      - uuid: b9433c4723fb43e298db89e2bbbf6dc1
+        name: 'Supply {#SUPPLY.NAME} [{#SNMPINDEX}]: Raw level'
+        type: SNMP_AGENT
+        key: printer.supply.level[{#SNMPINDEX}]
+        delay: 5m
+        history: 30d
+        trends: 365d
+        value_type: FLOAT
+        tags:
+        - tag: component
+          value: consumables
+        snmp_oid: 1.3.6.1.2.1.43.11.1.1.9.{#SNMPINDEX}
+        description: Raw Printer-MIB level. Negative values are special/unknown values. For a receptacle, level
+          is remaining space.
+      - uuid: 222f8e5cb7ff4b2b93d70c475f50882e
+        name: 'Supply {#SUPPLY.NAME} [{#SNMPINDEX}]: Available percentage'
+        type: DEPENDENT
+        key: printer.supply.available[{#SNMPINDEX}]
+        delay: '0'
+        history: 30d
+        trends: 365d
+        value_type: FLOAT
+        tags:
+        - tag: component
+          value: consumables
+        units: '%'
+        master_item:
+          key: printer.supply.level[{#SNMPINDEX}]
+        preprocessing:
+        - type: JAVASCRIPT
+          parameters:
+          - var level=Number(value); var capacity=Number("{#SUPPLY.MAX}"); if (!isFinite(level) || !isFinite(capacity)
+            || capacity<=0 || level<0 || level>capacity) { throw "Unknown or invalid supply reading"; } return 100*level/capacity;
+          error_handler: DISCARD_VALUE
+        description: Supply remaining or waste-receptacle free space. Unknown values are discarded. Capacity is
+          refreshed by discovery.
+      filter:
+        evaltype: AND
+        conditions:
+        - macro: '{#SUPPLY.MAX}'
+          value: ^[0-9]+$
+          operator: MATCHES_REGEX
+          formulaid: A
+        - macro: '{#SUPPLY.CLASS}'
+          value: ^[34]$
+          operator: MATCHES_REGEX
+          formulaid: B
+      trigger_prototypes:
+      - uuid: ffd5ba449c1445f1bf44b6d38f992536
+        name: 'Supply {#SUPPLY.NAME} [{#SNMPINDEX}]: Available capacity below {$SUPPLY.WARN}%'
+        expression: last(/Toshiba e-STUDIO 6527AC SNMP/printer.supply.available[{#SNMPINDEX}])<{$SUPPLY.WARN} and
+          last(/Toshiba e-STUDIO 6527AC SNMP/printer.supply.available[{#SNMPINDEX}])>={$SUPPLY.CRIT} and nodata(/Toshiba
+          e-STUDIO 6527AC SNMP/printer.supply.available[{#SNMPINDEX}],20m)=0
+        priority: WARNING
+      - uuid: b1596a5f4e0345aa9925683f75cc4e59
+        name: 'Supply {#SUPPLY.NAME} [{#SNMPINDEX}]: Available capacity below {$SUPPLY.CRIT}%'
+        expression: last(/Toshiba e-STUDIO 6527AC SNMP/printer.supply.available[{#SNMPINDEX}])<{$SUPPLY.CRIT} and
+          nodata(/Toshiba e-STUDIO 6527AC SNMP/printer.supply.available[{#SNMPINDEX}],20m)=0
+        priority: HIGH
+      graph_prototypes:
+      - uuid: cd023041869b449eaa57b2b580fc5cce
+        name: 'Supply {#SUPPLY.NAME} [{#SNMPINDEX}]: Available percentage'
+        width: '900'
+        height: '200'
+        yaxismin: '0'
+        yaxismax: '100'
+        graph_items:
+        - sortorder: '0'
+          color: 199C0D
+          item:
+            host: Toshiba e-STUDIO 6527AC SNMP
+            key: printer.supply.available[{#SNMPINDEX}]
+        ymin_type_1: FIXED
+        ymax_type_1: FIXED
+    - uuid: 7cd911be55b247848aeb0743b80097e4
+      name: Printer status discovery
+      type: SNMP_AGENT
+      snmp_oid: discovery[{#PRINTER.STATUS},1.3.6.1.2.1.25.3.5.1.1]
+      key: printer.status.discovery
+      delay: 1h
+      lifetime: 7d
+      item_prototypes:
+      - uuid: c06f97de1168458891f09e608fd4f06d
+        name: Printer state [{#SNMPINDEX}]
+        type: SNMP_AGENT
+        key: printer.state[{#SNMPINDEX}]
+        delay: 1m
+        history: 30d
+        trends: 365d
+        value_type: UNSIGNED
+        tags:
+        - tag: component
+          value: status
+        snmp_oid: 1.3.6.1.2.1.25.3.5.1.1.{#SNMPINDEX}
+        valuemap:
+          name: Printer status
+      - uuid: ec7d86dba1c74cfda07b67b7f6755d81
+        name: Device state [{#SNMPINDEX}]
+        type: SNMP_AGENT
+        key: printer.device.state[{#SNMPINDEX}]
+        delay: 1m
+        history: 30d
+        trends: 365d
+        value_type: UNSIGNED
+        tags:
+        - tag: component
+          value: status
+        snmp_oid: 1.3.6.1.2.1.25.3.2.1.5.{#SNMPINDEX}
+        valuemap:
+          name: Device status
+      trigger_prototypes:
+      - uuid: 01a91ea2cee84461b81a32ba5d59ce65
+        name: 'Printer [{#SNMPINDEX}]: Device reports warning'
+        expression: last(/Toshiba e-STUDIO 6527AC SNMP/printer.device.state[{#SNMPINDEX}])=3 and nodata(/Toshiba
+          e-STUDIO 6527AC SNMP/printer.device.state[{#SNMPINDEX}],5m)=0
+        priority: WARNING
+      - uuid: fd035669f44c41c099af31094e1e4dec
+        name: 'Printer [{#SNMPINDEX}]: Device reports down'
+        expression: last(/Toshiba e-STUDIO 6527AC SNMP/printer.device.state[{#SNMPINDEX}])=5 and nodata(/Toshiba
+          e-STUDIO 6527AC SNMP/printer.device.state[{#SNMPINDEX}],5m)=0
+        priority: HIGH
+    - uuid: 0aa33976169b47fc9cd89dc228a3c5a5
+      name: Print counter discovery
+      type: SNMP_AGENT
+      snmp_oid: discovery[{#MARKER.UNIT},1.3.6.1.2.1.43.10.2.1.3]
+      key: printer.markers.discovery
+      delay: 1h
+      lifetime: 7d
+      item_prototypes:
+      - uuid: b1f225da268049f4861a8beebb1040b7
+        name: 'Marker [{#SNMPINDEX}]: Lifetime count'
+        type: SNMP_AGENT
+        key: printer.marker.total[{#SNMPINDEX}]
+        delay: 5m
+        history: 30d
+        trends: 365d
+        value_type: UNSIGNED
+        tags:
+        - tag: component
+          value: counters
+        snmp_oid: 1.3.6.1.2.1.43.10.2.1.4.{#SNMPINDEX}
+        description: 'Cumulative device marker count. See Counter units item: impressions or sheets. Not necessarily
+          the billing meter.'
+      - uuid: 843e2968244849baa33f32e96aa83757
+        name: 'Marker [{#SNMPINDEX}]: Counter units'
+        type: SNMP_AGENT
+        key: printer.marker.units[{#SNMPINDEX}]
+        delay: 1h
+        history: 30d
+        trends: 365d
+        value_type: UNSIGNED
+        tags:
+        - tag: component
+          value: counters
+        snmp_oid: 1.3.6.1.2.1.43.10.2.1.3.{#SNMPINDEX}
+        valuemap:
+          name: Counter units
+      filter:
+        conditions:
+        - macro: '{#MARKER.UNIT}'
+          value: ^(7|8)$
+          operator: MATCHES_REGEX
+          formulaid: A
+      graph_prototypes:
+      - uuid: 2e1d2ba1144b4bbf84470047052bd9b1
+        name: 'Marker [{#SNMPINDEX}]: Lifetime count'
+        width: '900'
+        height: '200'
+        yaxismin: '0'
+        yaxismax: '100'
+        graph_items:
+        - sortorder: '0'
+          color: 199C0D
+          item:
+            host: Toshiba e-STUDIO 6527AC SNMP
+            key: printer.marker.total[{#SNMPINDEX}]
+    - uuid: b45f55b2456b40709dfe19c091171e1e
+      name: Ethernet interface discovery
+      type: SNMP_AGENT
+      snmp_oid: discovery[{#IFNAME},1.3.6.1.2.1.2.2.1.2,{#IFTYPE},1.3.6.1.2.1.2.2.1.3]
+      key: net.if.discovery
+      delay: 1h
+      lifetime: 7d
+      item_prototypes:
+      - uuid: 25719468bd91432aa48a82930d9016bd
+        name: 'Interface {#IFNAME} [{#SNMPINDEX}]: Received traffic'
+        type: SNMP_AGENT
+        key: net.if.in[{#SNMPINDEX}]
+        delay: 1m
+        history: 30d
+        trends: 365d
+        value_type: FLOAT
+        tags:
+        - tag: component
+          value: network
+        snmp_oid: 1.3.6.1.2.1.31.1.1.1.6.{#SNMPINDEX}
+        units: bps
+        preprocessing:
+        - type: CHANGE_PER_SECOND
+          parameters:
+          - ''
+        - type: MULTIPLIER
+          parameters:
+          - '8'
+        description: IF-MIB 64-bit octet counter converted to bits per second. Requires SNMPv2c or SNMPv3 and IF-MIB
+          high-capacity counter support.
+      - uuid: 7274dcfa8dab4e7a98e56b3ed5e41e14
+        name: 'Interface {#IFNAME} [{#SNMPINDEX}]: Sent traffic'
+        type: SNMP_AGENT
+        key: net.if.out[{#SNMPINDEX}]
+        delay: 1m
+        history: 30d
+        trends: 365d
+        value_type: FLOAT
+        tags:
+        - tag: component
+          value: network
+        snmp_oid: 1.3.6.1.2.1.31.1.1.1.10.{#SNMPINDEX}
+        units: bps
+        preprocessing:
+        - type: CHANGE_PER_SECOND
+          parameters:
+          - ''
+        - type: MULTIPLIER
+          parameters:
+          - '8'
+        description: IF-MIB 64-bit octet counter converted to bits per second. Requires SNMPv2c or SNMPv3 and IF-MIB
+          high-capacity counter support.
+      - uuid: 73d464b28ec648a6b204f116cc633aa3
+        name: 'Interface {#IFNAME} [{#SNMPINDEX}]: Operational status'
+        type: SNMP_AGENT
+        key: net.if.status[{#SNMPINDEX}]
+        delay: 5m
+        history: 30d
+        trends: 365d
+        value_type: UNSIGNED
+        tags:
+        - tag: component
+          value: network
+        snmp_oid: 1.3.6.1.2.1.2.2.1.8.{#SNMPINDEX}
+        valuemap:
+          name: Interface status
+      filter:
+        conditions:
+        - macro: '{#IFTYPE}'
+          value: ^6$
+          operator: MATCHES_REGEX
+          formulaid: A
+      graph_prototypes:
+      - uuid: 025f8d6080d541828fb9a8d14b5c4f90
+        name: 'Interface {#IFNAME} [{#SNMPINDEX}]: Traffic'
+        width: '900'
+        height: '200'
+        yaxismin: '0'
+        yaxismax: '100'
+        graph_items:
+        - sortorder: '0'
+          color: 199C0D
+          item:
+            host: Toshiba e-STUDIO 6527AC SNMP
+            key: net.if.in[{#SNMPINDEX}]
+        - sortorder: '1'
+          color: 2774A4
+          item:
+            host: Toshiba e-STUDIO 6527AC SNMP
+            key: net.if.out[{#SNMPINDEX}]
+    macros:
+    - macro: '{$SUPPLY.WARN}'
+      value: '20'
+      description: Available supply or receptacle free-space warning percentage.
+    - macro: '{$SUPPLY.CRIT}'
+      value: '10'
+      description: Available supply or receptacle free-space high severity percentage.
+    tags:
+    - tag: class
+      value: printer
+    - tag: vendor
+      value: Toshiba
+    - tag: model
+      value: e-STUDIO 6527AC
+    valuemaps:
+    - uuid: 25674ed37c3b4ebe89bbb1b9104aa3e9
+      name: Availability
+      mappings:
+      - value: '0'
+        newvalue: Unavailable
+      - value: '1'
+        newvalue: Available
+    - uuid: 83a88ccb7d134fd1bb4176bcbc665f70
+      name: Printer status
+      mappings:
+      - value: '1'
+        newvalue: Other
+      - value: '2'
+        newvalue: Unknown
+      - value: '3'
+        newvalue: Idle
+      - value: '4'
+        newvalue: Printing
+      - value: '5'
+        newvalue: Warmup
+    - uuid: 5c4aa4dfd66f493baeadf21e921c59ea
+      name: Device status
+      mappings:
+      - value: '1'
+        newvalue: Unknown
+      - value: '2'
+        newvalue: Running
+      - value: '3'
+        newvalue: Warning
+      - value: '4'
+        newvalue: Testing
+      - value: '5'
+        newvalue: Down
+    - uuid: 235108c918bb48faae8e485310b5c27f
+      name: Interface status
+      mappings:
+      - value: '1'
+        newvalue: Up
+      - value: '2'
+        newvalue: Down
+      - value: '3'
+        newvalue: Testing
+      - value: '4'
+        newvalue: Unknown
+      - value: '5'
+        newvalue: Dormant
+      - value: '6'
+        newvalue: Not present
+      - value: '7'
+        newvalue: Lower layer down
+    - uuid: 8090dc42ad5448a582da48ef8306f343
+      name: Counter units
+      mappings:
+      - value: '7'
+        newvalue: Impressions
+      - value: '8'
+        newvalue: Sheets
